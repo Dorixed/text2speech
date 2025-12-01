@@ -31,9 +31,14 @@ python simple_tts.py -t "你好，欢迎使用 Coqui 文字转语音。" -o inli
 
 # or switch to a different pretrained voice / language:
 python simple_tts.py input.txt -o my.wav --model tts_models/zh-CN/baker/tacotron2-DDC
+
+# skip auto-play once saved
+python simple_tts.py -t "..." --no-play
 ```
 
 > While in interactive mode, you can paste multiple paragraphs (blank lines are preserved). When you're done, type `END` on its own line and press Enter.
+
+By default, the generated WAV opens in your system's default player (`open` on macOS, `xdg-open` on Linux, `Start-Process` on Windows). Use `--no-play` if you prefer to launch the file yourself.
 
 ## GUI usage (Tkinter)
 

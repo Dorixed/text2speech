@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import argparse
+import subprocess
+import sys
 
 from TTS.api import TTS
 
@@ -41,6 +43,11 @@ def main() -> None:
         default="tts_models/en/ljspeech/tacotron2-DDC",
         help="Coqui model name; see https://huggingface.co/coqui-ai",
     )
+    parser.add_argument(
+        "--no-play",
+        action="store_true",
+        help="Skip automatically opening the saved audio file",
+    )
     args = parser.parse_args()
 
     if args.text_file:
@@ -59,6 +66,18 @@ def main() -> None:
     tts = TTS(model_name=args.model)
     tts.tts_to_file(text=text, file_path=str(output))
     print(f"Saved audio to {output}")
+
+    if not args.no_play:
+        _open_in_default_player(output)
+
+
+def _open_in_default_player(path: Path) -> None:
+    if sys.platform == "darwin":
+        subprocess.run(["open", str(path)], check=False)
+    elif sys.platform.startswith("win"):
+        subprocess.run(["powershell", "-Command", f'Start-Process "{path}"'], check=False)
+    else:  # linux and others
+        subprocess.run(["xdg-open", str(path)], check=False)
 
 
 if __name__ == "__main__":
