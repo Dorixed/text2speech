@@ -4,11 +4,38 @@ import argparse
 
 from TTS.api import TTS
 
+SENTINEL = "END"
+
+
+def _prompt_for_text() -> str:
+    print(
+        f"Enter/paste text. Press Enter after each line. "
+        f"When finished, type {SENTINEL!r} on a line by itself and press Enter."
+    )
+    lines = []
+    while True:
+        try:
+            line = input()
+        except EOFError:
+            break
+        if line.strip() == SENTINEL:
+            break
+        lines.append(line)
+    return "\n".join(lines).strip()
+
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Convert text (file) to speech with Coqui TTS")
-    parser.add_argument("text_file", type=Path, help="Path to input .txt file")
-    parser.add_argument("output_wav", type=Path, help="Where to write the generated audio")
+    parser = argparse.ArgumentParser(description="Convert text to speech with Coqui TTS")
+    text_source = parser.add_mutually_exclusive_group(required=False)
+    text_source.add_argument("text_file", nargs="?", type=Path, help="Path to input .txt file")
+    text_source.add_argument("-t", "--text", help="Text to synthesize (quotes recommended)")
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=Path("output.wav"),
+        help="Where to write the generated audio (default: output.wav)",
+    )
     parser.add_argument(
         "--model",
         default="tts_models/en/ljspeech/tacotron2-DDC",
@@ -16,12 +43,22 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    text = args.text_file.read_text(encoding="utf-8").strip()
+    if args.text_file:
+        text = args.text_file.read_text(encoding="utf-8").strip()
+    elif args.text:
+        text = args.text.strip()
+    else:
+        text = _prompt_for_text()
+
     if not text:
-        raise SystemExit("Input text file is empty")
+        raise SystemExit("No text provided.")
+
+    output = args.output.expanduser().resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
 
     tts = TTS(model_name=args.model)
-    tts.tts_to_file(text=text, file_path=str(args.output_wav))
+    tts.tts_to_file(text=text, file_path=str(output))
+    print(f"Saved audio to {output}")
 
 
 if __name__ == "__main__":
