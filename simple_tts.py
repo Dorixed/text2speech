@@ -1,19 +1,27 @@
 #!/usr/bin/env python3
+from __future__ import annotations
+
 from pathlib import Path
 import argparse
 import subprocess
 import sys
+import difflib
+import tempfile
+import re
+from itertools import zip_longest
 
 from TTS.api import TTS
 
 SENTINEL = "END"
 
 
-def _prompt_for_text() -> str:
-    print(
-        f"Enter/paste text. Press Enter after each line. "
-        f"When finished, type {SENTINEL!r} on a line by itself and press Enter."
-    )
+def _prompt_for_text(instructions: str | None = None) -> str:
+    if instructions is None:
+        instructions = (
+            f"Enter/paste text. Press Enter after each line. "
+            f"When finished, type {SENTINEL!r} on a line by itself and press Enter."
+        )
+    print(instructions)
     lines = []
     while True:
         try:
@@ -48,6 +56,11 @@ def main() -> None:
         action="store_true",
         help="Skip automatically opening the saved audio file",
     )
+    parser.add_argument(
+        "--no-quiz",
+        action="store_true",
+        help="Skip the transcription practice prompt",
+    )
     args = parser.parse_args()
 
     if args.text_file:
@@ -69,6 +82,10 @@ def main() -> None:
 
     if not args.no_play:
         _open_in_default_player(output)
+        _maybe_replay(output)
+
+    if not args.no_quiz:
+        _sentence_practice_session(text, tts)
 
 
 def _open_in_default_player(path: Path) -> None:
@@ -78,6 +95,104 @@ def _open_in_default_player(path: Path) -> None:
         subprocess.run(["powershell", "-Command", f'Start-Process "{path}"'], check=False)
     else:  # linux and others
         subprocess.run(["xdg-open", str(path)], check=False)
+
+
+def _maybe_replay(path: Path) -> None:
+    while True:
+        try:
+            response = input("Replay audio? [y/N]: ").strip().lower()
+        except EOFError:
+            return
+        if response in {"y", "yes"}:
+            _open_in_default_player(path)
+        else:
+            break
+
+
+def _sentence_practice_session(full_text: str, tts: TTS) -> None:
+    sentences = _split_sentences(full_text)
+    if not sentences:
+        return
+
+    print(f"\nSentence practice session ({len(sentences)} sentence{'s' if len(sentences) != 1 else ''}).")
+    for index, sentence in enumerate(sentences, start=1):
+        print(f"\nSentence {index}/{len(sentences)}: {sentence}")
+        temp_audio = _synthesize_temp_audio(tts, sentence)
+        try:
+            _open_in_default_player(temp_audio)
+            while True:
+                try:
+                    action = input("(r)eplay, (p)ractice, (n)ext, (q)uit: ").strip().lower()
+                except EOFError:
+                    return
+                if action in {"r", "replay"}:
+                    _open_in_default_player(temp_audio)
+                elif action in {"p", "practice"}:
+                    attempt = _prompt_for_text(
+                        f"Type what you heard for sentence {index}. Finish with {SENTINEL!r}."
+                    )
+                    if not attempt:
+                        print("No response entered.")
+                        continue
+                    accuracy, annotated = _compare_transcription(sentence, attempt)
+                    print(f"Accuracy: {accuracy * 100:.1f}%")
+                    print(f"Comparison: {annotated}")
+                elif action in {"n", "next", ""}:
+                    break
+                elif action in {"q", "quit"}:
+                    return
+                else:
+                    print("Options: r=replay, p=practice, n=next, q=quit.")
+        finally:
+            temp_audio.unlink(missing_ok=True)
+
+
+def _compare_transcription(reference: str, attempt: str) -> tuple[float, str]:
+    reference_tokens = reference.split()
+    attempt_tokens = attempt.split()
+
+    matcher = difflib.SequenceMatcher(None, attempt_tokens, reference_tokens, autojunk=False)
+    annotated: list[str] = []
+    correct = 0
+
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            annotated.extend(reference_tokens[j1:j2])
+            correct += (j2 - j1)
+        elif tag == "insert":  # missing words
+            annotated.extend(f"({tok})" for tok in reference_tokens[j1:j2])
+        elif tag == "delete":  # extra words typed
+            annotated.extend(f"[extra:{tok}]" for tok in attempt_tokens[i1:i2])
+        elif tag == "replace":
+            attempts = attempt_tokens[i1:i2]
+            refs = reference_tokens[j1:j2]
+            for attempt_tok, ref_tok in zip_longest(attempts, refs):
+                if attempt_tok is None:
+                    annotated.append(f"({ref_tok})")
+                elif ref_tok is None:
+                    annotated.append(f"[extra:{attempt_tok}]")
+                else:
+                    annotated.append(f"{attempt_tok}(x,{ref_tok})")
+
+    accuracy = (correct / len(reference_tokens)) if reference_tokens else 1.0
+    return accuracy, " ".join(annotated)
+
+
+def _split_sentences(text: str) -> list[str]:
+    cleaned = " ".join(text.strip().split())
+    if not cleaned:
+        return []
+    # Capture sentences ending with .,!,?; keep punctuation attached.
+    chunks = re.findall(r"[^.!?]+[.!?]?", cleaned)
+    sentences = [chunk.strip() for chunk in chunks if chunk.strip()]
+    return sentences or [cleaned]
+
+
+def _synthesize_temp_audio(tts: TTS, sentence: str) -> Path:
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        temp_path = Path(tmp.name)
+    tts.tts_to_file(text=sentence, file_path=str(temp_path))
+    return temp_path
 
 
 if __name__ == "__main__":

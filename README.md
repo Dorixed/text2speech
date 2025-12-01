@@ -34,11 +34,27 @@ python simple_tts.py input.txt -o my.wav --model tts_models/zh-CN/baker/tacotron
 
 # skip auto-play once saved
 python simple_tts.py -t "..." --no-play
+
+# skip the transcription quiz prompt
+python simple_tts.py --no-quiz
 ```
 
 > While in interactive mode, you can paste multiple paragraphs (blank lines are preserved). When you're done, type `END` on its own line and press Enter.
 
-By default, the generated WAV opens in your system's default player (`open` on macOS, `xdg-open` on Linux, `Start-Process` on Windows). Use `--no-play` if you prefer to launch the file yourself.
+By default, the generated WAV opens in your system's default player (`open` on macOS, `xdg-open` on Linux, `Start-Process` on Windows). After it launches you'll be asked if you want to replay it; answering `y`/`yes` keeps reopening the audio until you reply with anything else. Use `--no-play` if you prefer to skip all of this and launch the file yourself.
+
+When playback finishes, the script splits the original text into sentences and walks through them one at a time. For each sentence it plays a short clip and waits for you to choose:
+
+- `r` — replay that sentence
+- `p` — practice typing what you heard (finish with `END`); you'll get an accuracy percentage plus annotations:
+  - matching words stay as-is
+  - missing reference words show up as `(word)`
+  - mistakes become `typed(x,expected)`
+  - extra typed words become `[extra:typed]`
+- `n` (or just Enter) — move to the next sentence
+- `q` — quit the session
+
+Pass `--no-quiz` if you want to skip the sentence-by-sentence practice entirely.
 
 ## GUI usage (Tkinter)
 
