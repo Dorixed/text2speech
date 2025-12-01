@@ -32,6 +32,9 @@ python simple_tts.py -t "你好，欢迎使用 Coqui 文字转语音。" -o inli
 # or switch to a different pretrained voice / language:
 python simple_tts.py input.txt -o my.wav --model tts_models/zh-CN/baker/tacotron2-DDC
 
+# use a different voice just for sentence practice
+python simple_tts.py --practice-model tts_models/en/vctk/vits
+
 # skip auto-play once saved
 python simple_tts.py -t "..." --no-play
 
@@ -43,14 +46,13 @@ python simple_tts.py --no-quiz
 
 By default, the generated WAV opens in your system's default player (`open` on macOS, `xdg-open` on Linux, `Start-Process` on Windows). After it launches you'll be asked if you want to replay it; answering `y`/`yes` keeps reopening the audio until you reply with anything else. Use `--no-play` if you prefer to skip all of this and launch the file yourself.
 
-When playback finishes, the script splits the original text into sentences and walks through them one at a time. For each sentence it plays a short clip and waits for you to choose:
+When playback finishes, the script splits the original text into sentences and walks through them one at a time. You can pick a separate voice for this phase via `--practice-model` (otherwise it reuses the main `--model`). For each sentence it plays a short clip and waits for you to choose:
 
 - `r` — replay that sentence
 - `p` — practice typing what you heard (finish with `END`); you'll get an accuracy percentage plus annotations:
-  - matching words stay as-is
-  - missing reference words show up as `(word)`
-  - mistakes become `typed(x,expected)`
-  - extra typed words become `[extra:typed]`
+- matching words stay as-is
+- missing reference words show up as `___`
+- any wrong/extra typed word shows as `typed(x)`
 - `n` (or just Enter) — move to the next sentence
 - `q` — quit the session
 

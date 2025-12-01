@@ -52,6 +52,10 @@ def main() -> None:
         help="Coqui model name; see https://huggingface.co/coqui-ai",
     )
     parser.add_argument(
+        "--practice-model",
+        help="Optional model name for the sentence-by-sentence practice voice",
+    )
+    parser.add_argument(
         "--no-play",
         action="store_true",
         help="Skip automatically opening the saved audio file",
@@ -85,7 +89,14 @@ def main() -> None:
         _maybe_replay(output)
 
     if not args.no_quiz:
-        _sentence_practice_session(text, tts)
+        practice_model_name = args.practice_model or args.model
+        if practice_model_name == args.model:
+            practice_tts = tts
+        else:
+            print(f"Loading practice model {practice_model_name} …")
+            practice_tts = TTS(model_name=practice_model_name)
+
+        _sentence_practice_session(text, practice_tts, practice_model_name)
 
 
 def _open_in_default_player(path: Path) -> None:
@@ -109,12 +120,15 @@ def _maybe_replay(path: Path) -> None:
             break
 
 
-def _sentence_practice_session(full_text: str, tts: TTS) -> None:
+def _sentence_practice_session(full_text: str, tts: TTS, model_name: str) -> None:
     sentences = _split_sentences(full_text)
     if not sentences:
         return
 
-    print(f"\nSentence practice session ({len(sentences)} sentence{'s' if len(sentences) != 1 else ''}).")
+    print(
+        f"\nSentence practice session using voice '{model_name}' "
+        f"({len(sentences)} sentence{'s' if len(sentences) != 1 else ''})."
+    )
     for index, sentence in enumerate(sentences, start=1):
         print(f"\nSentence {index}/{len(sentences)}: {sentence}")
         temp_audio = _synthesize_temp_audio(tts, sentence)
@@ -160,19 +174,17 @@ def _compare_transcription(reference: str, attempt: str) -> tuple[float, str]:
             annotated.extend(reference_tokens[j1:j2])
             correct += (j2 - j1)
         elif tag == "insert":  # missing words
-            annotated.extend(f"({tok})" for tok in reference_tokens[j1:j2])
+            annotated.extend("___" for _ in reference_tokens[j1:j2])
         elif tag == "delete":  # extra words typed
-            annotated.extend(f"[extra:{tok}]" for tok in attempt_tokens[i1:i2])
+            annotated.extend(f"{tok}(x)" for tok in attempt_tokens[i1:i2])
         elif tag == "replace":
             attempts = attempt_tokens[i1:i2]
             refs = reference_tokens[j1:j2]
             for attempt_tok, ref_tok in zip_longest(attempts, refs):
                 if attempt_tok is None:
-                    annotated.append(f"({ref_tok})")
-                elif ref_tok is None:
-                    annotated.append(f"[extra:{attempt_tok}]")
+                    annotated.append("___")
                 else:
-                    annotated.append(f"{attempt_tok}(x,{ref_tok})")
+                    annotated.append(f"{attempt_tok}(x)")
 
     accuracy = (correct / len(reference_tokens)) if reference_tokens else 1.0
     return accuracy, " ".join(annotated)
