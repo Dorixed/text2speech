@@ -12,7 +12,8 @@ Coqui TTS lets you turn text into natural speech locally. This repo gives you tw
 PYENV_VERSION=3.10.13 python -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-pip install TTS soundfile
+pip install coqui-tts
+pip install soundfile
 ```
 
 If you are reusing the project later, only the `source .venv/bin/activate` step is needed.
