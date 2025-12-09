@@ -8,9 +8,13 @@ import sys
 import difflib
 import tempfile
 import re
+import string
+import math
 from itertools import zip_longest
 
 from TTS.api import TTS
+_WORD_RE = re.compile(r"[\w']+")
+_PUNCT_TRANSLATION_TABLE = str.maketrans('', '', string.punctuation)
 
 SENTINEL = "END"
 
@@ -129,6 +133,7 @@ def _sentence_practice_session(full_text: str, tts: TTS, model_name: str) -> Non
         f"\nSentence practice session using voice '{model_name}' "
         f"({len(sentences)} sentence{'s' if len(sentences) != 1 else ''})."
     )
+    stars_collected = 0
     for index, sentence in enumerate(sentences, start=1):
         print(f"\nSentence {index}/{len(sentences)}: {sentence}")
         temp_audio = _synthesize_temp_audio(tts, sentence)
@@ -149,7 +154,15 @@ def _sentence_practice_session(full_text: str, tts: TTS, model_name: str) -> Non
                         print("No response entered.")
                         continue
                     accuracy, annotated = _compare_transcription(sentence, attempt)
-                    print(f"Accuracy: {accuracy * 100:.1f}%")
+                    perfect = math.isclose(accuracy, 1.0, rel_tol=1e-9)
+                    if perfect:
+                        stars_collected += 1
+                    meter = _format_accuracy_meter(accuracy)
+                    star_indicator = " 🌟" if perfect else ""
+                    print(
+                        f"Accuracy: {meter} {accuracy * 100:.1f}%{star_indicator} "
+                        f"(Stars: {stars_collected})"
+                    )
                     print(f"Comparison: {annotated}")
                 elif action in {"n", "next", ""}:
                     break
@@ -162,32 +175,51 @@ def _sentence_practice_session(full_text: str, tts: TTS, model_name: str) -> Non
 
 
 def _compare_transcription(reference: str, attempt: str) -> tuple[float, str]:
-    reference_tokens = reference.split()
-    attempt_tokens = attempt.split()
+    ref_tokens, ref_norm = _tokenize_without_punctuation(reference)
+    attempt_tokens, attempt_norm = _tokenize_without_punctuation(attempt)
 
-    matcher = difflib.SequenceMatcher(None, attempt_tokens, reference_tokens, autojunk=False)
+    matcher = difflib.SequenceMatcher(None, attempt_norm, ref_norm, autojunk=False)
     annotated: list[str] = []
     correct = 0
 
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "equal":
-            annotated.extend(reference_tokens[j1:j2])
+            annotated.extend(ref_tokens[j1:j2])
             correct += (j2 - j1)
         elif tag == "insert":  # missing words
-            annotated.extend("___" for _ in reference_tokens[j1:j2])
+            annotated.extend("___" for _ in ref_tokens[j1:j2])
         elif tag == "delete":  # extra words typed
             annotated.extend(f"{tok}(x)" for tok in attempt_tokens[i1:i2])
         elif tag == "replace":
             attempts = attempt_tokens[i1:i2]
-            refs = reference_tokens[j1:j2]
+            refs = ref_tokens[j1:j2]
             for attempt_tok, ref_tok in zip_longest(attempts, refs):
                 if attempt_tok is None:
                     annotated.append("___")
                 else:
                     annotated.append(f"{attempt_tok}(x)")
 
-    accuracy = (correct / len(reference_tokens)) if reference_tokens else 1.0
+    accuracy = (correct / len(ref_norm)) if ref_norm else 1.0
     return accuracy, " ".join(annotated)
+
+
+def _tokenize_without_punctuation(text: str) -> tuple[list[str], list[str]]:
+    original_tokens: list[str] = []
+    normalized_tokens: list[str] = []
+    for token in text.split():
+        normalized = token.translate(_PUNCT_TRANSLATION_TABLE)
+        if not normalized:
+            continue
+        original_tokens.append(token)
+        normalized_tokens.append(normalized)
+    return original_tokens, normalized_tokens
+
+
+def _format_accuracy_meter(accuracy: float, slots: int = 10) -> str:
+    slots = max(1, slots)
+    filled = round(max(0.0, min(1.0, accuracy)) * slots)
+    filled = min(filled, slots)
+    return "■" * filled + "□" * (slots - filled)
 
 
 def _split_sentences(text: str) -> list[str]:
