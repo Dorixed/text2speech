@@ -134,8 +134,31 @@ def _sentence_practice_session(full_text: str, tts: TTS, model_name: str) -> Non
         f"({len(sentences)} sentence{'s' if len(sentences) != 1 else ''})."
     )
     stars_collected = 0
-    for index, sentence in enumerate(sentences, start=1):
-        print(f"\nSentence {index}/{len(sentences)}: {sentence}")
+    index = 0
+
+    while True:
+        if index >= len(sentences):
+            print("\nNo more sentences available.")
+            while True:
+                new_text = _prompt_for_text(
+                    f"Enter a new paragraph to keep practicing (finish with {SENTINEL!r})."
+                )
+                if not new_text:
+                    print("Ending practice session.")
+                    return
+                new_sentences = _split_sentences(new_text)
+                if new_sentences:
+                    sentences.extend(new_sentences)
+                    print(
+                        f"Added {len(new_sentences)} sentence"
+                        f"{'s' if len(new_sentences) != 1 else ''}."
+                    )
+                    break
+                print("No sentences detected. Please enter another paragraph or press Enter to quit.")
+            continue
+
+        sentence = sentences[index]
+        print(f"\nSentence {index + 1}/{len(sentences)}: {sentence}")
         temp_audio = _synthesize_temp_audio(tts, sentence)
         try:
             _open_in_default_player(temp_audio)
@@ -148,7 +171,7 @@ def _sentence_practice_session(full_text: str, tts: TTS, model_name: str) -> Non
                     _open_in_default_player(temp_audio)
                 elif action in {"p", "practice"}:
                     attempt = _prompt_for_text(
-                        f"Type what you heard for sentence {index}. Finish with {SENTINEL!r}."
+                        f"Type what you heard for sentence {index + 1}. Finish with {SENTINEL!r}."
                     )
                     if not attempt:
                         print("No response entered.")
@@ -165,6 +188,7 @@ def _sentence_practice_session(full_text: str, tts: TTS, model_name: str) -> Non
                     )
                     print(f"Comparison: {annotated}")
                 elif action in {"n", "next", ""}:
+                    index += 1
                     break
                 elif action in {"q", "quit"}:
                     return
